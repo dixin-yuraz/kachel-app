@@ -209,14 +209,29 @@ function parse(dv){
 }
 const hex = u => Array.from(u, b => b.toString(16).padStart(2,'0')).join(' ');
 function log(m){ const l=$('log'); if(!l) return; const t=new Date().toLocaleTimeString('nl-NL'); l.textContent = (t+'  '+m+'\n'+l.textContent).slice(0,6000); }
-const SVCS = [0xffe0, 0xfff0, 0xffb0, 0xff00, 0xae30, '0000bd39-0000-1000-8000-00805f9b34fb'];
+const U = h => '0000' + h + '-0000-1000-8000-00805f9b34fb';
+const SVCS = ['ffe0','fff0','ffb0','ff00','ae30','bd39'].map(U);
+const errTxt = e => e == null ? 'onbekend' : (e.name || typeof e) + ': ' + (e.message || String(e));
+async function pick(){
+  const tries = [
+    ['naam BYD', {filters:[{namePrefix:'BYD'}], optionalServices:SVCS}],
+    ['dienst ffe0', {filters:[{services:[U('ffe0')]}], optionalServices:SVCS}],
+    ['alle apparaten', {acceptAllDevices:true, optionalServices:SVCS}]
+  ];
+  let last;
+  for (const [lbl, opt] of tries) {
+    try { log('Kiezen via ' + lbl + '…'); return await navigator.bluetooth.requestDevice(opt); }
+    catch(e) { last = e; log('  ' + lbl + ' mislukt: ' + errTxt(e)); if (e && e.name === 'NotFoundError' && /cancel/i.test(e.message||'')) throw e; }
+  }
+  throw last;
+}
 async function connect(){
   if (demo && !navigator.bluetooth) { toast('Bluetooth werkt hier niet: open de app in Bluefy. Je ziet nu een demo.'); return; }
   if (dev && dev.gatt.connected) { dev.gatt.disconnect(); return; }
   let stap = 'kiezen';
   try {
-    log('Apparaat kiezen…');
-    dev = await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:SVCS});
+    try { log('Bluetooth beschikbaar: ' + (navigator.bluetooth.getAvailability ? await navigator.bluetooth.getAvailability() : 'onbekend')); } catch {}
+    dev = await pick();
     log('Gekozen: ' + (dev.name || '(geen naam)'));
     dev.addEventListener('gattserverdisconnected', () => { chr=null; clearInterval(poll); setConn(); log('Verbinding verbroken'); toast('Verbinding verbroken'); });
     stap = 'verbinden'; $('connTxt').textContent = 'Bezig…';
@@ -242,9 +257,10 @@ async function connect(){
     clearInterval(poll); poll = setInterval(() => send(1), 2500);
     toast('Verbonden met ' + (dev.name || 'kachel'));
   } catch(e){
-    log('Fout bij ' + stap + ': ' + e.name + ' ' + e.message);
+    log('Fout bij ' + stap + ': ' + errTxt(e));
     setConn();
-    if (e.name !== 'NotFoundError' || stap !== 'kiezen') toast('Mislukt bij ' + stap + ': ' + e.message);
+    toast('Mislukt bij ' + stap + ': ' + errTxt(e));
+    const d = document.querySelector('details'); if (d) d.open = true;
   }
 }
 function setConn(){
@@ -291,7 +307,7 @@ function drawDial(){
 /* ---------- Render ---------- */
 function render(){
   const has = demo || lastSeen;
-  $('room').innerHTML = `${has ? Math.round(st.room) : '–'}<sup>°C</sup>`;
+  $('room').innerHTML = has ? `${Math.round(st.room)}<sup>°C</sup>` : '<span style="color:var(--mute)">--</span>';
   const stateTxt = !st.on && st.step===4 ? 'Afkoelen' : st.on ? (STEPS[st.step] || 'Aan') : 'Uit';
   $('state').textContent = stateTxt; $('state').className = 'state' + (st.on ? ' run' : '');
   $('power').className = 'power' + (st.on ? ' run' : '');
