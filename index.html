@@ -183,6 +183,7 @@ function parse(dv){
   if (d.length >= 48 && d[0] !== 0xAA) d = d.map((x,i)=> i<48 ? x ^ KEY[i%8] : x);
   if (d[0] !== 0xAA || d.length < 17) return;
   const enc = d.length >= 48, n = {};
+  if (enc) { const td = d.slice(17,27).join(' '); if (td !== parse.td) { parse.td = td; log('Timerdata (17-26): ' + td); } }
   n.on = d[3] === 1; n.step = d[5]; n.mode = d[8];
   if (enc) {
     n.err = d[1]===0x66 ? d[35] : d[4];
@@ -251,7 +252,7 @@ async function connect(){
     if (!w || !n) throw new Error('geen bruikbaar kenmerk gevonden');
     log('Schrijven naar ' + w.uuid.slice(4,8) + ', luisteren op ' + n.uuid.slice(4,8));
     stap = 'meldingen aanzetten';
-    n.addEventListener('characteristicvaluechanged', e => { log('← ' + hex(new Uint8Array(e.target.value.buffer))); parse(e.target.value); });
+    n.addEventListener('characteristicvaluechanged', e => { const r = hex(new Uint8Array(e.target.value.buffer)); if (r !== n.lastRaw) { n.lastRaw = r; log('← ' + r); } parse(e.target.value); });
     await n.startNotifications();
     chr = w; demo = false; setConn(); send(1);
     clearInterval(poll); poll = setInterval(() => send(1), 2500);
