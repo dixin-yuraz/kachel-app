@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101215">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23101215%22/%3E%3Cpath d=%22M50 18c8 16 22 24 22 42a22 22 0 0 1-44 0c0-10 6-16 10-22 2 8 6 12 10 12 0-12-4-20 2-32z%22 fill=%22%23ff7a2f%22/%3E%3C/svg%3E">
+<title>Kachel Bediening</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a calm control panel for a camper at night
+   IDEA the dial of a stove: warm glow that grows with the heat
+   PICTURE large dial ring with room temperature, glowing ember when the heater runs
+   COLOUR night ground #101215, ink #f3efe9, ember #ff7a2f, frost #7cc8ff, ok green #5fd38d
+   TYPE Outfit for everything, numbers heavy
+   LAYOUT one phone column: header, dial + power, setpoint, status strip, two alarms side by side */
+:root{color-scheme:dark;--bg:#101215;--panel:#1a1d22;--panel2:#22262c;--line:#2c3138;--ink:#f3efe9;--mute:#9aa1ab;--ember:#ff7a2f;--ember2:#ffb347;--frost:#7cc8ff;--ok:#5fd38d;--bad:#ff5d5d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.45 Outfit,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.app{max-width:480px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:env(safe-area-inset-top,0px)}
+h1{font-size:28px;line-height:1.05;letter-spacing:-.02em;margin:8px 0 2px;font-weight:700}
+.sub{color:var(--mute);font-size:14px}
+.pill{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:10px 16px;font:600 15px Outfit,sans-serif;display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;white-space:nowrap}
+.pill .dot{width:9px;height:9px;border-radius:50%;background:var(--bad)}
+.pill.on .dot{background:var(--ok)}
+.pill.demo .dot{background:var(--ember2)}
+.dial{position:relative;width:min(100%,340px);aspect-ratio:1;margin:10px auto 0}
+.dial svg{position:absolute;inset:0;width:100%;height:100%}
+.glow{transition:opacity .8s}
+.mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:18%}
+.room{font-size:clamp(64px,22vw,92px);font-weight:700;line-height:1;letter-spacing:-.04em}
+.room sup{font-size:.32em;font-weight:500;color:var(--mute);vertical-align:top;margin-left:2px;position:relative;top:.35em}
+.roomlbl{color:var(--mute);font-size:15px;margin-top:4px}
+.state{margin-top:8px;font-weight:600;font-size:15px;color:var(--mute)}
+.state.run{color:var(--ember2)}
+.power{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);width:76px;height:76px;border-radius:50%;border:0;background:var(--panel2);color:var(--mute);cursor:pointer;display:grid;place-items:center;box-shadow:0 0 0 6px var(--bg);transition:background .3s,color .3s}
+.power.run{background:var(--ember);color:#1b0f06}
+.power:active{transform:translateX(-50%) scale(.95)}
+.power svg{width:34px;height:34px}
+@media (prefers-reduced-motion:no-preference){.power.run{animation:pulse 2.4s ease-in-out infinite}}
+@keyframes pulse{50%{box-shadow:0 0 0 6px var(--bg),0 0 28px 4px rgba(255,122,47,.45)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px}
+.set{margin-top:14px;display:grid;grid-template-columns:1fr auto;gap:12px 16px;align-items:center}
+.seg{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:4px}
+.seg button{border:0;background:none;color:var(--mute);font:600 15px Outfit,sans-serif;padding:10px;border-radius:9px;cursor:pointer;min-height:40px}
+.seg button.act{background:var(--panel2);color:var(--ink)}
+.val .lbl{color:var(--mute);font-size:14px}
+.val b{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1.05;white-space:nowrap}
+.val b small{font-size:20px;color:var(--mute);font-weight:500}
+.steps{display:flex;gap:10px}
+.steps button{width:56px;height:56px;border-radius:16px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:500 30px/1 Outfit,sans-serif;cursor:pointer}
+.steps button:active{background:var(--ember);color:#1b0f06}
+.stats{margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:14px 8px;text-align:center}
+.stats div{font-size:13px;color:var(--mute)}
+.stats b{display:block;color:var(--ink);font-size:18px;font-weight:600;white-space:nowrap;margin-top:2px}
+.stats b.err{color:var(--bad)}
+h2{font-size:20px;margin:24px 2px 10px;font-weight:600;letter-spacing:-.01em}
+.alarms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.alarm{padding:14px;transition:border-color .3s}
+.alarm.on{border-color:color-mix(in srgb,var(--ember) 55%,var(--line))}
+.ah{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.time{width:100%;margin:8px 0 6px;background:none;border:0;color:var(--ink);font:700 36px/1.1 Outfit,sans-serif;letter-spacing:-.03em;padding:0;-webkit-appearance:none;appearance:none;min-height:48px}
+.alarm:not(.on) .time{color:var(--mute)}
+.time::-webkit-calendar-picker-indicator{display:none}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:14px;color:var(--mute);padding-top:8px;border-top:1px solid var(--line);margin-top:8px}
+.opt select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;font:600 16px Outfit,sans-serif;padding:6px 8px;max-width:58%}
+.when{font-size:13px;color:var(--mute);margin-top:10px;min-height:2.6em}
+.alarm.on .when{color:var(--ember2)}
+.sw{position:relative;width:52px;height:32px;flex:none}
+.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;border-radius:99px;background:var(--panel2);border:1px solid var(--line);transition:.25s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--mute);transition:.25s}
+.sw input:checked+span{background:var(--ember);border-color:var(--ember)}
+.sw input:checked+span::after{transform:translateX(20px);background:#fff}
+.sw input:focus-visible+span{outline:2px solid var(--frost);outline-offset:2px}
+.note{font-size:13px;color:var(--mute);margin:12px 2px 0}
+details{margin-top:20px}
+summary{cursor:pointer;color:var(--mute);font-size:15px;padding:8px 2px}
+.more{display:grid;gap:12px;margin-top:6px}
+.more label{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
+.more input{width:110px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;font:600 16px Outfit,sans-serif;padding:8px 10px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;font-size:15px;max-width:calc(100% - 32px);text-align:center}
+@media(max-width:360px){.alarms{grid-template-columns:1fr}.stats b{font-size:16px}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div><h1 id="name">Mijn kachel</h1><div class="sub" id="seen">Niet verbonden</div></div>
+    <button class="pill" id="conn"><span class="dot"></span><span id="connTxt">Verbinden</span></button>
+  </header>
+
+  <div class="dial">
+    <svg id="ring" viewBox="0 0 200 200" aria-hidden="true"></svg>
+    <div class="mid">
+      <div class="room" id="room">–<sup>°C</sup></div>
+      <div class="roomlbl">binnen</div>
+      <div class="state" id="state">Uit</div>
+    </div>
+    <button class="power" id="power" aria-label="Kachel aan of uit">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
+    </button>
+  </div>
+
+  <section class="card set">
+    <div class="seg" role="tablist">
+      <button id="mTemp" class="act">Temperatuur</button>
+      <button id="mLevel">Stand</button>
+    </div>
+    <div class="val"><div class="lbl" id="setLbl">Ingestelde temperatuur</div><b id="setVal">22<small>°C</small></b></div>
+    <div class="steps"><button id="minus" aria-label="Lager">−</button><button id="plus" aria-label="Hoger">+</button></div>
+  </section>
+
+  <section class="card stats">
+    <div>Status<b id="sStep">–</b></div>
+    <div>Accu<b id="sVolt">–</b></div>
+    <div>Kachel<b id="sCase">–</b></div>
+    <div>Hoogte<b id="sAlt">–</b></div>
+  </section>
+
+  <h2>Wekkers</h2>
+  <div class="alarms" id="alarms"></div>
+  <p class="note">De kachel gaat aan op de ingestelde tijd. Laat de app open en de telefoon aan de lader liggen, dan blijft het scherm aan.</p>
+
+  <details>
+    <summary>Meer instellingen</summary>
+    <div class="card more">
+      <label for="pass">Wachtwoord kachel <input id="pass" inputmode="numeric" maxlength="4" value="1234"></label>
+      <label for="kname">Naam <input id="kname" value="Mijn kachel"></label>
+    </div>
+  </details>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const SVC = 0xffe0, CHR = 0xffe1;
+const KEY = [112,97,115,115,119,111,114,100]; // "password"
+const STEPS = ['Stand-by','Zelftest','Ontsteken','Brandt','Afkoelen','','Ventileren'];
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+let st = {on:false, step:0, mode:2, temp:22, level:5, room:9, volt:14.6, kcase:21, alt:100, err:0};
+let chr = null, dev = null, demo = !navigator.bluetooth, poll = null, lastSeen = null;
+let alarms = load('kachel-wekkers', [
+  {on:true, t:'06:45', temp:22, off:120, fired:''},
+  {on:false, t:'17:30', temp:20, off:0, fired:''}
+]);
+let cfg = load('kachel-cfg', {pass:'1234', name:'Mijn kachel'});
+$('pass').value = cfg.pass; $('kname').value = cfg.name; $('name').textContent = cfg.name;
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true,2600); }
+
+/* ---------- Bluetooth ---------- */
+function packet(cmd, arg){
+  const p = parseInt(cfg.pass,10) || 1234;
+  const b = [0xAA,0x55,Math.floor(p/100)%256,p%100,cmd%256,arg%256,Math.floor(arg/256)%256,0];
+  b[7] = (b[2]+b[3]+b[4]+b[5]+b[6]) % 256;
+  return new Uint8Array(b);
+}
+async function send(cmd, arg=0){
+  if (demo) { demoCmd(cmd, arg); return; }
+  if (!chr) { toast('Eerst verbinden met de kachel'); return; }
+  try { await (chr.writeValueWithResponse ? chr.writeValueWithResponse(packet(cmd,arg)) : chr.writeValue(packet(cmd,arg))); }
+  catch(e){ console.warn(e); }
+}
+const s16 = v => v > 32767 ? v - 65536 : v;
+function parse(dv){
+  let d = Array.from(new Uint8Array(dv.buffer));
+  if (d.length >= 48 && d[0] !== 0xAA) d = d.map((x,i)=> i<48 ? x ^ KEY[i%8] : x);
+  if (d[0] !== 0xAA || d.length < 17) return;
+  const enc = d.length >= 48, n = {};
+  n.on = d[3] === 1; n.step = d[5]; n.mode = d[8];
+  if (enc) {
+    n.err = d[1]===0x66 ? d[35] : d[4];
+    n.alt = Math.round((d[7] + 256*d[6]) / 10);
+    n.level = Math.max(1, Math.min(10, d[10]));
+    n.temp = d[9];
+    n.volt = (256*d[11] + d[12]) / 10;
+    n.kcase = s16(256*d[13] + d[14]);
+    n.room = Math.round(s16(256*d[32] + d[33]) / 10);
+  } else if (d[1] === 0x66) {
+    n.err = d[4]; n.alt = d[6];
+    if (n.mode === 1) n.level = d[9]; else if (n.mode === 2) n.temp = d[9];
+    n.volt = (d[11] | d[12]<<8) / 10;
+    const c = d[13] | d[14]<<8; n.kcase = Math.round(c > 350 ? c/10 : c);
+    n.room = d[15];
+  } else {
+    n.err = d[4]; n.alt = d[6] + 256*d[7];
+    if (n.mode === 1) n.level = d[9]; else if (n.mode === 2) { n.temp = d[9]; n.level = d[10]+1; } else n.level = d[10]+1;
+    n.volt = (256*d[12] + d[11]) / 10;
+    n.kcase = s16(256*d[14] + d[13]); n.room = s16(256*d[16] + d[15]);
+  }
+  if (n.mode !== 1 && n.mode !== 2) delete n.mode;
+  Object.assign(st, n); lastSeen = new Date(); render();
+}
+async function connect(){
+  if (demo && !navigator.bluetooth) { toast('Bluetooth werkt hier niet: open de app in Bluefy. Je ziet nu een demo.'); return; }
+  if (dev && dev.gatt.connected) { dev.gatt.disconnect(); return; }
+  try {
+    dev = await navigator.bluetooth.requestDevice({filters:[{services:[SVC]},{namePrefix:'BYD'}], optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected', () => { chr=null; clearInterval(poll); setConn(); toast('Verbinding verbroken'); });
+    const srv = await dev.gatt.connect();
+    chr = await (await srv.getPrimaryService(SVC)).getCharacteristic(CHR);
+    chr.addEventListener('characteristicvaluechanged', e => parse(e.target.value));
+    await chr.startNotifications();
+    demo = false; setConn(); send(1);
+    clearInterval(poll); poll = setInterval(() => send(1), 2500);
+    toast('Verbonden met ' + (dev.name || 'kachel'));
+  } catch(e){ if (e.name !== 'NotFoundError') toast('Verbinden lukte niet'); }
+}
+function setConn(){
+  const c = $('conn'), live = chr && dev && dev.gatt.connected;
+  c.className = 'pill ' + (live ? 'on' : demo ? 'demo' : '');
+  $('connTxt').textContent = live ? (dev.name || 'Verbonden') : demo ? 'Demo' : 'Verbinden';
+}
+
+/* ---------- Demo (no Bluetooth) ---------- */
+function demoCmd(cmd, arg){
+  if (cmd === 3) { st.on = !!arg; st.step = arg ? 2 : 4; setTimeout(()=>{ st.step = st.on ? 3 : 0; render(); }, 2500); }
+  if (cmd === 2) st.mode = arg;
+  if (cmd === 4) { if (st.mode === 2) st.temp = arg; else st.level = arg; }
+  lastSeen = new Date(); render();
+}
+setInterval(() => { if (!demo) return;
+  const goal = st.on && st.step===3 ? (st.mode===2 ? st.temp : 10 + st.level*2.2) : 9;
+  st.room += Math.sign(goal - st.room) * (Math.abs(goal-st.room) > .5 ? .5 : 0);
+  st.kcase = st.on ? Math.min(180, st.kcase + 8) : Math.max(21, st.kcase - 6);
+  render(); }, 3000);
+
+/* ---------- Dial ---------- */
+const A0 = 225, SWEEP = 270, R = 84;
+const pt = a => { const r=(a-90)*Math.PI/180; return [100+R*Math.cos(r), 100+R*Math.sin(r)]; };
+const arc = (a,b) => { const [x1,y1]=pt(a),[x2,y2]=pt(b); return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${R} ${R} 0 ${b-a>180?1:0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`; };
+function drawDial(){
+  const f = st.mode===2 ? (st.temp-8)/28 : (st.level-1)/9;
+  const end = A0 + Math.max(.02, Math.min(1,f)) * SWEEP;
+  const run = st.on;
+  let ticks = '';
+  for (let i=0;i<=27;i++){ const a=A0+i*SWEEP/27, r=(a-90)*Math.PI/180, r1=R+11, r2=R+(i%9?14:17);
+    ticks += `<line x1="${(100+r1*Math.cos(r)).toFixed(1)}" y1="${(100+r1*Math.sin(r)).toFixed(1)}" x2="${(100+r2*Math.cos(r)).toFixed(1)}" y2="${(100+r2*Math.sin(r)).toFixed(1)}" stroke="#3a4048" stroke-width="1.2"/>`; }
+  const [kx,ky] = pt(end);
+  $('ring').innerHTML = `<defs>
+    <linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${run?'#ff5a1f':'#3b6f99'}"/><stop offset="1" stop-color="${run?'#ffc04d':'#7cc8ff'}"/></linearGradient>
+    <radialGradient id="h"><stop offset="0" stop-color="#ff7a2f" stop-opacity=".32"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient></defs>
+    <circle class="glow" cx="100" cy="100" r="78" fill="url(#h)" opacity="${run?1:0}"/>
+    ${ticks}
+    <path d="${arc(A0,A0+SWEEP)}" fill="none" stroke="#23282e" stroke-width="12" stroke-linecap="round"/>
+    <path d="${arc(A0,end)}" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="${kx.toFixed(2)}" cy="${ky.toFixed(2)}" r="8" fill="#f3efe9" stroke="#101215" stroke-width="3"/>`;
+}
+
+/* ---------- Render ---------- */
+function render(){
+  $('room').innerHTML = `${Math.round(st.room)}<sup>°C</sup>`;
+  const stateTxt = !st.on && st.step===4 ? 'Afkoelen' : st.on ? (STEPS[st.step] || 'Aan') : 'Uit';
+  $('state').textContent = stateTxt; $('state').className = 'state' + (st.on ? ' run' : '');
+  $('power').className = 'power' + (st.on ? ' run' : '');
+  $('mTemp').className = st.mode===2 ? 'act' : ''; $('mLevel').className = st.mode===1 ? 'act' : '';
+  $('setLbl').textContent = st.mode===2 ? 'Ingestelde temperatuur' : 'Vermogen (stand)';
+  $('setVal').innerHTML = st.mode===2 ? `${st.temp}<small>°C</small>` : `${st.level}<small> / 10</small>`;
+  const sStep = $('sStep');
+  sStep.textContent = st.err ? 'Fout E' + st.err : stateTxt; sStep.className = st.err ? 'err' : '';
+  $('sVolt').textContent = st.volt.toFixed(1) + 'V';
+  $('sCase').textContent = Math.round(st.kcase) + '°C';
+  $('sAlt').textContent = st.alt + 'm';
+  $('seen').textContent = demo ? 'Demo, niet verbonden' : lastSeen ? 'Bijgewerkt ' + lastSeen.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : 'Niet verbonden';
+  drawDial(); setConn();
+}
+
+/* ---------- Controls ---------- */
+$('power').onclick = () => send(3, st.on ? 0 : 1);
+$('conn').onclick = connect;
+$('mTemp').onclick = () => send(2, 2);
+$('mLevel').onclick = () => send(2, 1);
+const step = d => { if (st.mode===2) { st.temp = Math.max(8, Math.min(36, st.temp+d)); send(4, st.temp); } else { st.level = Math.max(1, Math.min(10, st.level+d)); send(4, st.level); } render(); };
+$('minus').onclick = () => step(-1); $('plus').onclick = () => step(1);
+$('pass').onchange = e => { cfg.pass = e.target.value.replace(/\D/g,'').slice(0,4) || '1234'; save('kachel-cfg', cfg); };
+$('kname').oninput = e => { cfg.name = e.target.value || 'Mijn kachel'; $('name').textContent = cfg.name; save('kachel-cfg', cfg); };
+
+/* ---------- Alarms ---------- */
+const OFFS = [[0,'Nooit'],[30,'30 min'],[60,'1 uur'],[90,'1,5 uur'],[120,'2 uur'],[180,'3 uur'],[240,'4 uur']];
+function until(t){
+  const now = new Date(), [h,m] = t.split(':').map(Number), at = new Date(now); at.setHours(h,m,0,0);
+  if (at <= now) at.setDate(at.getDate()+1);
+  const min = Math.round((at-now)/60000), hh = Math.floor(min/60), mm = min%60;
+  return (hh ? hh + ' u ' : '') + mm + ' min';
+}
+function drawAlarms(){
+  $('alarms').innerHTML = alarms.map((a,i) => `
+    <div class="card alarm ${a.on?'on':''}">
+      <div class="ah">Wekker ${i+1}<label class="sw"><input type="checkbox" data-i="${i}" data-k="on" ${a.on?'checked':''} aria-label="Wekker ${i+1} aan"><span></span></label></div>
+      <input class="time" type="time" id="t${i}" data-i="${i}" data-k="t" value="${a.t}" aria-label="Tijd wekker ${i+1}">
+      <div class="opt">Temp.<select data-i="${i}" data-k="temp">${Array.from({length:29},(_,k)=>k+8).map(v=>`<option value="${v}" ${v==a.temp?'selected':''}>${v}°C</option>`).join('')}</select></div>
+      <div class="opt">Uit na<select data-i="${i}" data-k="off">${OFFS.map(([v,l])=>`<option value="${v}" ${v==a.off?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="when" id="w${i}"></div>
+    </div>`).join('');
+  whens();
+}
+function whens(){ alarms.forEach((a,i)=>{ const w=$('w'+i); if(w) w.textContent = a.on ? 'Gaat aan over ' + until(a.t) : 'Staat uit'; }); }
+$('alarms').addEventListener('change', e => {
+  const el = e.target, i = +el.dataset.i, k = el.dataset.k; if (isNaN(i)) return;
+  alarms[i][k] = k==='on' ? el.checked : k==='t' ? el.value : +el.value;
+  alarms[i].fired = ''; save('kachel-wekkers', alarms);
+  el.closest('.alarm').classList.toggle('on', alarms[i].on); whens();
+  if (k==='on' && el.checked) { toast(`Wekker ${i+1}: kachel gaat aan over ${until(alarms[i].t)}`); keepAwake(); }
+});
+let offTimer = null;
+async function fire(a){
+  toast('Wekker: kachel gaat aan');
+  await send(2, 2); setTimeout(()=>send(4, a.temp), 600); setTimeout(()=>send(3, 1), 1200);
+  if (!demo) { st.temp = a.temp; st.mode = 2; }
+  clearTimeout(offTimer);
+  if (a.off) offTimer = setTimeout(() => { send(3, 0); toast('Kachel automatisch uit'); }, a.off*60000);
+}
+function tick(){
+  const now = new Date(), hm = now.toTimeString().slice(0,5), day = now.toDateString();
+  alarms.forEach(a => { if (a.on && a.t === hm && a.fired !== day) { a.fired = day; save('kachel-wekkers', alarms); fire(a); } });
+  whens();
+}
+setInterval(tick, 10000);
+
+/* keep screen awake while an alarm is set */
+let lock = null;
+async function keepAwake(){ try { if (alarms.some(a=>a.on) && 'wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null); } } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState==='visible') { keepAwake(); tick(); } });
+
+drawAlarms(); render(); keepAwake();
+}
+</script>
+</body>
+</html>
