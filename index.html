@@ -132,6 +132,7 @@ summary{cursor:pointer;color:var(--mute);font-size:15px;padding:8px 2px}
     <div class="card more">
       <label for="pass">Wachtwoord kachel <input id="pass" inputmode="numeric" maxlength="4" value="1234"></label>
       <label for="kname">Naam <input id="kname" value="Mijn kachel"></label>
+      <div><div style="font-size:15px;margin-bottom:6px">Verbindingslog</div><pre id="log" style="margin:0;font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;background:var(--bg);border-radius:10px;padding:10px;user-select:text;-webkit-user-select:text">Nog niets.</pre></div>
     </div>
   </details>
 </div>
@@ -167,9 +168,15 @@ function packet(cmd, arg){
 async function send(cmd, arg=0){
   if (demo) { demoCmd(cmd, arg); return; }
   if (!chr) { toast('Eerst verbinden met de kachel'); return; }
-  try { await (chr.writeValueWithResponse ? chr.writeValueWithResponse(packet(cmd,arg)) : chr.writeValue(packet(cmd,arg))); }
-  catch(e){ console.warn(e); }
+  const pk = packet(cmd,arg);
+  try {
+    if (chr.properties.write && chr.writeValueWithResponse) await chr.writeValueWithResponse(pk);
+    else if (chr.writeValueWithoutResponse) await chr.writeValueWithoutResponse(pk);
+    else await chr.writeValue(pk);
+    if (cmd !== 1 || !send.n++) log('→ ' + hex(pk));
+  } catch(e){ log('Schrijffout: ' + e.message); }
 }
+send.n = 0;
 const s16 = v => v > 32767 ? v - 65536 : v;
 function parse(dv){
   let d = Array.from(new Uint8Array(dv.buffer));
@@ -200,20 +207,45 @@ function parse(dv){
   if (n.mode !== 1 && n.mode !== 2) delete n.mode;
   Object.assign(st, n); lastSeen = new Date(); render();
 }
+const hex = u => Array.from(u, b => b.toString(16).padStart(2,'0')).join(' ');
+function log(m){ const l=$('log'); if(!l) return; const t=new Date().toLocaleTimeString('nl-NL'); l.textContent = (t+'  '+m+'\n'+l.textContent).slice(0,6000); }
+const SVCS = [0xffe0, 0xfff0, 0xffb0, 0xff00, 0xae30, '0000bd39-0000-1000-8000-00805f9b34fb'];
 async function connect(){
   if (demo && !navigator.bluetooth) { toast('Bluetooth werkt hier niet: open de app in Bluefy. Je ziet nu een demo.'); return; }
   if (dev && dev.gatt.connected) { dev.gatt.disconnect(); return; }
+  let stap = 'kiezen';
   try {
-    dev = await navigator.bluetooth.requestDevice({filters:[{services:[SVC]},{namePrefix:'BYD'}], optionalServices:[SVC]});
-    dev.addEventListener('gattserverdisconnected', () => { chr=null; clearInterval(poll); setConn(); toast('Verbinding verbroken'); });
-    const srv = await dev.gatt.connect();
-    chr = await (await srv.getPrimaryService(SVC)).getCharacteristic(CHR);
-    chr.addEventListener('characteristicvaluechanged', e => parse(e.target.value));
-    await chr.startNotifications();
-    demo = false; setConn(); send(1);
+    log('Apparaat kiezen…');
+    dev = await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:SVCS});
+    log('Gekozen: ' + (dev.name || '(geen naam)'));
+    dev.addEventListener('gattserverdisconnected', () => { chr=null; clearInterval(poll); setConn(); log('Verbinding verbroken'); toast('Verbinding verbroken'); });
+    stap = 'verbinden'; $('connTxt').textContent = 'Bezig…';
+    const srv = await dev.gatt.connect(); log('Verbonden, diensten zoeken…');
+    stap = 'diensten zoeken';
+    const list = await srv.getPrimaryServices();
+    let w = null, n = null;
+    for (const sv of list) {
+      const cs = await sv.getCharacteristics();
+      log('Dienst ' + sv.uuid.slice(4,8) + ': ' + cs.map(c => c.uuid.slice(4,8) + '[' + ['read','write','writeWithoutResponse','notify','indicate'].filter(k=>c.properties[k]).map(k=>k[0]+(k==='writeWithoutResponse'?'n':'')).join('') + ']').join(' '));
+      for (const c of cs) {
+        const id = c.uuid.slice(4,8);
+        if ((c.properties.notify || c.properties.indicate) && (!n || id==='ffe1')) n = c;
+        if ((c.properties.write || c.properties.writeWithoutResponse) && (!w || id==='ffe1')) w = c;
+      }
+    }
+    if (!w || !n) throw new Error('geen bruikbaar kenmerk gevonden');
+    log('Schrijven naar ' + w.uuid.slice(4,8) + ', luisteren op ' + n.uuid.slice(4,8));
+    stap = 'meldingen aanzetten';
+    n.addEventListener('characteristicvaluechanged', e => { log('← ' + hex(new Uint8Array(e.target.value.buffer))); parse(e.target.value); });
+    await n.startNotifications();
+    chr = w; demo = false; setConn(); send(1);
     clearInterval(poll); poll = setInterval(() => send(1), 2500);
     toast('Verbonden met ' + (dev.name || 'kachel'));
-  } catch(e){ if (e.name !== 'NotFoundError') toast('Verbinden lukte niet'); }
+  } catch(e){
+    log('Fout bij ' + stap + ': ' + e.name + ' ' + e.message);
+    setConn();
+    if (e.name !== 'NotFoundError' || stap !== 'kiezen') toast('Mislukt bij ' + stap + ': ' + e.message);
+  }
 }
 function setConn(){
   const c = $('conn'), live = chr && dev && dev.gatt.connected;
