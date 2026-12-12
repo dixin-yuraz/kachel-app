@@ -366,7 +366,15 @@ const DURS = [[30,'30 min'],[45,'45 min'],[60,'1 uur'],[90,'1,5 uur'],[120,'2 uu
 const toMin = t => { const [h,m] = t.split(':').map(Number); return h*60 + m; };
 function minsUntil(t){ const now = new Date(), nm = now.getHours()*60 + now.getMinutes(); let d = toMin(t) - nm; if (d <= 0) d += 1440; return d; }
 const fmt = min => (Math.floor(min/60) ? Math.floor(min/60) + ' u ' : '') + (min%60) + ' min';
-function nextAlarm(){ let best = null; alarms.forEach((a,i) => { if (a.on && (best === null || minsUntil(a.t) < minsUntil(alarms[best].t))) best = i; }); return best; }
+function running(a){ const now = new Date(), nm = now.getHours()*60 + now.getMinutes(); const d = (nm - toMin(a.t) + 1440) % 1440; return d < a.dur; }
+function nextAlarm(){
+  let best = null;
+  alarms.forEach((a,i) => { if (a.on && running(a)) best = i; });   // a wekker that is burning now stays in the heater until it ends
+  if (best !== null) return best;
+  alarms.forEach((a,i) => { if (a.on && (best === null || minsUntil(a.t) < minsUntil(alarms[best].t))) best = i; });
+  return best;
+}
+let lastProg = null;
 function drawAlarms(){
   $('alarms').innerHTML = alarms.map((a,i) => `
     <div class="card alarm ${a.on?'on':''}">
@@ -380,7 +388,9 @@ function drawAlarms(){
 function whens(){
   const nx = nextAlarm();
   alarms.forEach((a,i) => { const w = $('w'+i); if (!w) return;
-    w.textContent = !a.on ? 'Staat uit' : i === nx ? 'Volgende · over ' + fmt(minsUntil(a.t)) : 'Daarna · app 1× openen'; });
+    w.textContent = !a.on ? 'Staat uit' : i === nx ? (running(a) ? 'Brandt nu' : 'Volgende · over ' + fmt(minsUntil(a.t))) : 'Daarna · app 1× openen'; });
+  const key = nx === null ? 'none' : nx + '@' + alarms[nx].t + '/' + alarms[nx].dur;
+  if (chr && lastProg !== null && key !== lastProg) programHeater();
 }
 let progTimer = null;
 $('alarms').addEventListener('change', e => {
@@ -393,6 +403,7 @@ $('alarms').addEventListener('change', e => {
 async function programHeater(){
   if (!demo && !chr) { $('hNote').textContent = 'Verbind met de kachel om de wekker erin te zetten.'; return; }
   const now = new Date(), nm = now.getHours()*60 + now.getMinutes(), nx = nextAlarm();
+  lastProg = nx === null ? 'none' : nx + '@' + alarms[nx].t + '/' + alarms[nx].dur;
   await send(10, nm);
   if (nx === null) { await send(13, 0); log('Kachel-timer uitgezet'); $('hNote').textContent = 'Geen wekker aan: timer in de kachel uitgezet.'; }
   else {
