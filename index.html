@@ -135,6 +135,8 @@ summary{cursor:pointer;color:var(--mute);font-size:15px;padding:8px 2px}
     <div class="hrow"><span>Klok van de kachel</span><b id="hClock">–</b></div>
     <p class="hnote" id="hNote">De kachel onthoudt één wekker. De app zet steeds de volgende erin zodra je verbindt.</p>
     <button class="pill hset" id="hSet">Nu in de kachel zetten</button>
+    <button class="pill hset" id="hTest">Test: beide wekkers naar de kachel sturen</button>
+    <pre class="hnote" id="hTestOut" hidden style="white-space:pre-wrap;font:13px/1.5 Outfit,sans-serif;margin:0"></pre>
   </section>
 
   <details>
@@ -416,6 +418,25 @@ async function programHeater(){
   send(1); setTimeout(() => send(1), 1500);
 }
 $('hSet').onclick = programHeater;
+$('hTest').onclick = async () => {
+  if (!demo && !chr) { toast('Eerst verbinden met de kachel'); return; }
+  const out = $('hTestOut'), hm = m => String(Math.floor(m/60)%24).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+  const rb = () => st.tStart == null ? 'geen terugmelding' : `${st.tOn ? 'aan' : 'uit'}, ${hm(st.tStart)} · ${st.tDur} min`;
+  out.hidden = false; out.textContent = 'Test bezig…';
+  const now = new Date(); await send(10, now.getHours()*60 + now.getMinutes());
+  const lines = [];
+  for (let i = 0; i < alarms.length; i++) {
+    const a = alarms[i];
+    await send(11, toMin(a.t)); await send(12, a.dur); await send(13, 1);
+    await wait(800); await send(1); await wait(1500);
+    lines.push(`Na Wekker ${i+1} (${a.t} · ${a.dur} min) meldt de kachel: ${rb()}`);
+    out.textContent = lines.join('\n');
+    log(lines[lines.length-1]);
+  }
+  lines.push('Kijk nu ook in de oude app bij Timer Setting wat daar staat. Tik daarna op "Nu in de kachel zetten" om de juiste wekker terug te zetten.');
+  out.textContent = lines.join('\n');
+  const nx = nextAlarm(); lastProg = nx === null ? 'none' : nx + '@' + alarms[nx].t + '/' + alarms[nx].dur;   // leave the test result in the heater for now
+};
 setInterval(whens, 30000);
 drawAlarms(); render();
 }
